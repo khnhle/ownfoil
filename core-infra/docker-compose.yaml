@@ -1,0 +1,110 @@
+version: "3.8"
+
+services:
+  syncthing:
+    image: syncthing/syncthing:latest
+    container_name: syncthing
+    hostname: syncthing-server
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+      # Disable default folder creation
+      STNODEFAULTFOLDER: 1
+      # Set GUI address
+      STGUIADDRESS: 0.0.0.0:8384
+    volumes:
+      - ./config/syncthing:/var/syncthing
+      # Mount all your data paths here
+      - ${VIRGO_A_PATH:-/mnt/virgoA}:/virgoA
+      - ${VIRGO_B_PATH:-/mnt/virgoB/games}:/virgoB
+    ports:
+      - "${SYNCTHING_GUI_PORT:-8384}:8384" # Web GUI
+      - "${SYNCTHING_LISTEN_PORT:-22000}:22000/tcp" # TCP transfers
+      - "${SYNCTHING_LISTEN_PORT:-22000}:22000/udp" # QUIC transfers
+      - "${SYNCTHING_DISCOVERY_PORT:-21027}:21027/udp" # Local discovery
+    networks:
+      - syncthing-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8384/rest/system/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  nginx-proxy-manager:
+    image: jc21/nginx-proxy-manager:latest
+    container_name: nginx-proxy-manager
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+      # Optional: Database settings (for external DB)
+      # DB_MYSQL_HOST: ${DB_HOST:-}
+      # DB_MYSQL_PORT: ${DB_PORT:-3306}
+      # DB_MYSQL_USER: ${DB_USER:-}
+      # DB_MYSQL_PASSWORD: ${DB_PASSWORD:-}
+      # DB_MYSQL_NAME: ${DB_NAME:-npm}
+    volumes:
+      - ./config/nginx-proxy-manager/data:/data
+      - ./config/nginx-proxy-manager/letsencrypt:/etc/letsencrypt
+    ports:
+      - "${HTTP_PORT:-80}:80" # HTTP
+      - "${HTTPS_PORT:-443}:443" # HTTPS
+      - "${ADMIN_PORT:-81}:81" # Admin panel
+    networks:
+      - proxy-net
+      - default
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:81/api"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Optional: Portainer for container management
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: portainer
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./config/portainer:/data
+    ports:
+      - "${PORTAINER_PORT:-9000}:9000"
+    networks:
+      - management-net
+
+  # Optional: Watchtower for automatic updates
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: watchtower
+    restart: unless-stopped
+    environment:
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_POLL_INTERVAL: ${WATCHTOWER_INTERVAL:-3600}
+      WATCHTOWER_INCLUDE_RESTARTING: "true"
+      TZ: ${TZ:-UTC}
+      # Optional: notifications
+      # WATCHTOWER_NOTIFICATIONS: slack
+      # WATCHTOWER_NOTIFICATION_SLACK_HOOK_URL: ${SLACK_WEBHOOK:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - management-net
+
+networks:
+  syncthing-net:
+    driver: bridge
+  proxy-net:
+    driver: bridge
+    # Make this network available to other compose files
+    external: false
+  management-net:
+    driver: bridge
+  default:
+    driver: bridge
+

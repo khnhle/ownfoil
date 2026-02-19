@@ -1,0 +1,56 @@
+version: "3.8"
+
+services:
+  flood:
+    image: jesec/flood:latest
+    container_name: flood
+    user: "${PUID:-1000}:${PGID:-1001}"
+    restart: unless-stopped
+    command: --port 3001 --allowedpath /data
+    environment:
+      HOME: /config
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./config/flood:/config
+      - ./config/rtorrent:/rtorrent-config
+      - ${DATA_PATH:-/mnt/virgoB/games}:/data
+    ports:
+      - "${FLOOD_PORT:-3001}:3001"
+    depends_on:
+      - rtorrent
+
+  rtorrent:
+    image: jesec/rtorrent:latest
+    container_name: rtorrent
+    user: "${PUID:-1000}:${PGID:-1001}"
+    restart: unless-stopped
+    command: >
+      -o network.port_range.set=6881-6891
+      -o system.daemon.set=true
+      -o directory.default.set=/data
+      -o session.path.set=/config/session
+    environment:
+      HOME: /config
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./config/rtorrent:/config
+      - ${DATA_PATH:-/mnt/virgoB/games}:/data
+    ports:
+      - "${RTORRENT_PORT_START:-6881}-${RTORRENT_PORT_END:-6891}:6881-6891"
+
+  ownfoil:
+    image: a1ex4/ownfoil:latest
+    container_name: ownfoil
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1001}
+      TZ: ${TZ:-UTC}
+      USER_ADMIN_NAME: ${ADMIN_USERNAME:-admin}
+      USER_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-changeme123}
+    volumes:
+      - ./config/ownfoil:/app/config
+      - ${DATA_PATH:-/mnt/virgoB/games}:/games
+    ports:
+      - "${OWNFOIL_PORT:-8465}:8465"
+

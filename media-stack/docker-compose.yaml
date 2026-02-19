@@ -1,0 +1,105 @@
+version: "3.8"
+
+services:
+  qbittorrent:
+    image: qbittorrentofficial/qbittorrent-nox:latest
+    container_name: qbittorrent-nox
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      QBT_WEBUI_PORT: ${QBT_WEBUI_PORT:-8080}
+      QBT_TZ: ${TZ:-UTC}
+      QBT_LEGAL_NOTICE: confirm
+      # Optional: VPN settings
+      # QBT_VPN_ENABLED: ${VPN_ENABLED:-false}
+    volumes:
+      - ./config/qbittorrent:/config
+      - ${VIRGO_A_PATH:-/mnt/virgoA}:/torrent
+    ports:
+      - "${QBT_WEBUI_PORT:-8080}:8080"
+      - "${QBT_TORRENT_PORT:-38827}:38827"
+    networks:
+      - torrent-net
+    # Health check
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  plex:
+    image: plexinc/pms-docker:latest
+    container_name: plex
+    restart: unless-stopped
+    # Use host networking for better performance and auto-discovery
+    network_mode: host
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+      VERSION: docker
+      PLEX_CLAIM: ${PLEX_CLAIM:-}
+      ADVERTISE_IP: ${PLEX_ADVERTISE_IP:-}
+      # Optional: Hardware transcoding
+      # NVIDIA_VISIBLE_DEVICES: ${NVIDIA_DEVICES:-all}
+      # NVIDIA_DRIVER_CAPABILITIES: ${NVIDIA_CAPABILITIES:-compute,video,utility}
+    volumes:
+      - ./config/plex/config:/config
+      - ./config/plex/transcode:/transcode
+      - ${VIRGO_A_PATH:-/mnt/virgoA}:/media
+      # Temporary directory for transcoding (use tmpfs for better performance)
+    tmpfs:
+      - /tmp:size=2G
+    # Uncomment if using host network mode is problematic
+    # ports:
+    #   - "${PLEX_PORT:-32400}:32400"
+    #   - "3005:3005"
+    #   - "8324:8324"
+    #   - "32469:32469"
+    #   - "1900:1900/udp"
+    #   - "32410:32410/udp"
+    #   - "32412:32412/udp"
+    #   - "32413:32413/udp"
+    #   - "32414:32414/udp"
+
+  # Optional: Tautulli for Plex monitoring
+  tautulli:
+    image: lscr.io/linuxserver/tautulli:latest
+    container_name: tautulli
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./config/tautulli:/config
+    ports:
+      - "${TAUTULLI_PORT:-8181}:8181"
+    networks:
+      - media-net
+    depends_on:
+      - plex
+
+  # Optional: Overseerr for media requests
+  overseerr:
+    image: lscr.io/linuxserver/overseerr:latest
+    container_name: overseerr
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./config/overseerr:/config
+    ports:
+      - "${OVERSEERR_PORT:-5055}:5055"
+    networks:
+      - media-net
+
+networks:
+  torrent-net:
+    driver: bridge
+  media-net:
+    driver: bridge
+
